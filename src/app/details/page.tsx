@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Certificate Details — VARSHIT JOURNEY",
   description:
-    "Verified private group itinerary certificate details — VARSHIT JOURNEY independent portal.",
+    "Verified private group itinerary certificate details — VARSHIT JOURNEY independent demo portal.",
 };
 
 export default async function DetailsPage() {

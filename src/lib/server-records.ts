@@ -14,7 +14,7 @@ export interface VerifiedCertificateRecord {
   members: CertificateMemberRow[];
 }
 
-const DEFAULT_AUTHORIZED_MOBILE = "9876543210";
+const DEFAULT_AUTHORIZED_MOBILE = "9891694594";
 
 /**
  * Server-only, manually entered private itinerary records.
@@ -28,7 +28,7 @@ const AUTHORIZED_RECORDS: readonly VerifiedCertificateRecord[] = [
     members: [
       {
         serial: 1,
-        fullName: "Ojasvi verma (F)",
+        fullName: "Ojasvi Verma (F)",
         certificateNo: "70118230050124122026",
         status: "Active",
       },
@@ -59,7 +59,7 @@ const AUTHORIZED_RECORDS: readonly VerifiedCertificateRecord[] = [
     members: [
       {
         serial: 1,
-        fullName: "Ojasvi verma (F)",
+        fullName: "Ojasvi Verma (F)",
         certificateNo: "10118244630124122026",
         status: "Active",
       },

@@ -3,143 +3,193 @@
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { CheckCircle2, LogOut, RotateCw, X } from "lucide-react";
+import type {
+  CertificateMemberRow,
+  VerifiedCertificateRecord,
+} from "@/lib/server-records";
 import detailsBg from "@/app/details-bg.jpg";
 import { YellowPortalHeader } from "@/components/YellowPortalHeader";
 import {
   NOMINEE_RELATIONS,
   cleanDigits,
-  defaultMockNomineeAdapter,
-  generateDemoCaptcha,
-  validateLookupInput,
   validateNomineeInput,
-  type NomineeBackendAdapter,
-  type NomineeLookupRecord,
-  type NomineeMemberRecord,
-  type NomineeRelation,
+  type NomineeMap,
   type ValidationErrors,
 } from "@/lib/nominee-flow";
 
 interface NomineeUpdateFlowProps {
-  adapter?: NomineeBackendAdapter;
+  initialRecord: VerifiedCertificateRecord | null;
+  initialNominees: NomineeMap;
 }
 
 export function NomineeUpdateFlow({
-  adapter = defaultMockNomineeAdapter,
+  initialRecord,
+  initialNominees,
 }: NomineeUpdateFlowProps) {
-  // Screen 1: Lookup state
-  const [reference, setReference] = useState("");
+  // Screen 1: Real server-verified lookup state (/api/captcha + /api/verify)
+  const [pnr, setPnr] = useState("");
   const [mobile, setMobile] = useState("");
-  const [captchaInput, setCaptchaInput] = useState("");
-  const [captchaCode, setCaptchaCode] = useState("");
-  const [lookupErrors, setLookupErrors] = useState<ValidationErrors>({});
-  const [lookupErrorBanner, setLookupErrorBanner] = useState<string | null>(null);
+  const [captcha, setCaptcha] = useState("");
+  const [captchaKey, setCaptchaKey] = useState<number>(0);
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
 
-  // Screen 2: Authenticated / mock member list state
-  const [record, setRecord] = useState<NomineeLookupRecord | null>(null);
+  // Screen 2: Authenticated real record + persisted nominees
+  const [record, setRecord] = useState<VerifiedCertificateRecord | null>(
+    initialRecord
+  );
+  const [nominees, setNominees] = useState<NomineeMap>(initialNominees);
+  const [signingOut, setSigningOut] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
-  const [updateBanner, setUpdateBanner] = useState<string | null>(null);
-  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   // Screen 3: Nominee Details modal state
-  const [editingMember, setEditingMember] = useState<NomineeMemberRecord | null>(
-    null
-  );
+  const [editingMember, setEditingMember] =
+    useState<CertificateMemberRow | null>(null);
   const [nomineeName, setNomineeName] = useState("");
-  const [nomineeRelation, setNomineeRelation] = useState<string>("");
+  const [nomineeRelation, setNomineeRelation] = useState("");
   const [nomineeAge, setNomineeAge] = useState("");
   const [nomineeMobile, setNomineeMobile] = useState("");
   const [nomineeErrors, setNomineeErrors] = useState<ValidationErrors>({});
 
   // Screen 4: Confirm modal state
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [pendingSave, setPendingSave] = useState<{
+    certificateNo: string;
+    memberName: string;
+    name: string;
+    relation: string;
+    age: string;
+    mobile: string;
+    isEdit: boolean;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const refreshCaptcha = useCallback(() => {
-    setCaptchaCode(generateDemoCaptcha(6));
-    setCaptchaInput("");
-    setLookupErrors((prev) => {
-      if (!prev.captcha) return prev;
-      const next = { ...prev };
-      delete next.captcha;
-      return next;
-    });
+    setCaptcha("");
+    setCaptchaKey(Date.now());
   }, []);
 
   useEffect(() => {
-    setCaptchaCode(generateDemoCaptcha(6));
-  }, []);
+    if (!record) {
+      setCaptchaKey(Date.now());
+    }
+  }, [record]);
 
   const isLookupReady =
-    reference.trim().length >= 4 &&
+    pnr.trim().length > 0 &&
     cleanDigits(mobile).length === 10 &&
-    captchaInput.trim().length > 0 &&
-    captchaCode.length > 0;
+    captcha.trim().length > 0;
 
-  const hasSavedNominee = Boolean(
-    record?.members.some((m) => m.nominee !== null)
-  );
+  const loadAuthenticatedNominees = async () => {
+    const res = await fetch("/api/nominees", { cache: "no-store" });
+    if (!res.ok) {
+      const errData = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errData.error || "Unable to load authenticated record.");
+    }
+    const data = (await res.json()) as {
+      ok?: boolean;
+      record?: VerifiedCertificateRecord;
+      nominees?: NomineeMap;
+      error?: string;
+    };
+    if (!data.ok || !data.record || !data.nominees) {
+      throw new Error(data.error || "Authorized record could not be loaded.");
+    }
+    setRecord(data.record);
+    setNominees(data.nominees);
+  };
 
   const handleLookupSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (lookingUp) return;
 
-    const errors = validateLookupInput({
-      reference,
-      mobile,
-      captcha: captchaInput,
-      expectedCaptcha: captchaCode,
-    });
+    const cleanPnr = pnr.trim();
+    const cleanMobile = cleanDigits(mobile);
+    const cleanCaptcha = captcha.trim();
 
-    if (Object.keys(errors).length > 0) {
-      setLookupErrors(errors);
-      setLookupErrorBanner(null);
-      if (errors.captcha && captchaInput.trim().length > 0) {
-        setCaptchaCode(generateDemoCaptcha(6));
-        setCaptchaInput("");
-      }
+    if (!cleanPnr) {
+      setLookupError("Please enter PNR No.");
+      return;
+    }
+    if (cleanMobile.length !== 10) {
+      setLookupError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (!cleanCaptcha) {
+      setLookupError("Please enter captcha.");
       return;
     }
 
-    setLookupErrors({});
-    setLookupErrorBanner(null);
+    setLookupError(null);
     setLookingUp(true);
     try {
-      const result = await adapter.lookup(reference, mobile);
-      if (!result.ok || !result.record) {
-        setLookupErrorBanner(
-          result.error || "No record found for the provided details."
-        );
-        refreshCaptcha();
+      const res = await fetch("/api/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pnr: cleanPnr,
+          mobile: cleanMobile,
+          captcha: cleanCaptcha,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        refreshCaptcha?: boolean;
+      };
+
+      if (!res.ok || !data.ok) {
+        setLookupError(data.error || "Unable to verify details. Please try again.");
+        if (data.refreshCaptcha) {
+          refreshCaptcha();
+        }
         return;
       }
-      setRecord(result.record);
-      setUpdateBanner(null);
-      setUpdateError(null);
+
+      await loadAuthenticatedNominees();
+      setFeedback(null);
+    } catch (err) {
+      setLookupError(
+        err instanceof Error
+          ? err.message
+          : "Network error while verifying details. Please try again."
+      );
+      refreshCaptcha();
     } finally {
       setLookingUp(false);
     }
   };
 
-  const handleResetToLookup = () => {
-    setRecord(null);
-    setEditingMember(null);
-    setConfirmOpen(false);
-    setUpdateBanner(null);
-    setUpdateError(null);
-    setLookupErrorBanner(null);
-    setLookupErrors({});
-    refreshCaptcha();
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await fetch("/api/logout", { method: "POST" });
+    } finally {
+      setRecord(null);
+      setNominees({});
+      setEditingMember(null);
+      setPendingSave(null);
+      setFeedback(null);
+      setLookupError(null);
+      setSigningOut(false);
+      refreshCaptcha();
+    }
   };
 
-  const openNomineeModal = (member: NomineeMemberRecord) => {
-    if (record?.locked) return;
+  const openNomineeModal = (member: CertificateMemberRow) => {
+    const existing = nominees[member.certificateNo];
     setEditingMember(member);
-    setNomineeName(member.nominee?.name ?? "");
-    setNomineeRelation(member.nominee?.relation ?? "");
-    setNomineeAge(member.nominee ? String(member.nominee.age) : "");
-    setNomineeMobile(member.nominee?.mobile ?? "");
+    setNomineeName(existing?.name ?? "");
+    setNomineeRelation(existing?.relation ?? "");
+    setNomineeAge(existing ? String(existing.age) : "");
+    setNomineeMobile(existing?.mobile ?? "");
     setNomineeErrors({});
+    setFeedback(null);
   };
 
   const closeNomineeModal = () => {
@@ -147,9 +197,9 @@ export function NomineeUpdateFlow({
     setNomineeErrors({});
   };
 
-  const handleSaveNominee = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleStageNominee = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!editingMember || !record) return;
+    if (!editingMember) return;
 
     const errors = validateNomineeInput({
       name: nomineeName,
@@ -163,44 +213,82 @@ export function NomineeUpdateFlow({
       return;
     }
 
-    const updatedMembers = record.members.map((m) =>
-      m.certificateNo === editingMember.certificateNo
-        ? {
-            ...m,
-            nominee: {
-              name: nomineeName.trim(),
-              relation: nomineeRelation as NomineeRelation,
-              age: Number(nomineeAge.trim()),
-              mobile: cleanDigits(nomineeMobile),
-            },
-          }
-        : m
-    );
-
-    setRecord({ ...record, members: updatedMembers });
-    setUpdateError(null);
-    setUpdateBanner(null);
-    closeNomineeModal();
+    const isEdit = Boolean(nominees[editingMember.certificateNo]);
+    setPendingSave({
+      certificateNo: editingMember.certificateNo,
+      memberName: editingMember.fullName,
+      name: nomineeName.trim(),
+      relation: nomineeRelation,
+      age: nomineeAge.trim(),
+      mobile: cleanDigits(nomineeMobile),
+      isEdit,
+    });
+    setEditingMember(null);
+    setNomineeErrors({});
   };
 
-  const handleConfirmUpdate = async () => {
-    if (!record || submitting) return;
-    setSubmitting(true);
-    setUpdateError(null);
+  const handleConfirmPersist = async () => {
+    if (!pendingSave || saving) return;
+    setSaving(true);
+    setFeedback(null);
     try {
-      const result = await adapter.submitUpdates(record);
-      if (!result.ok) {
-        setUpdateError(result.error || "Unable to update nominee details.");
-        setConfirmOpen(false);
+      const res = await fetch("/api/nominees", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          certificateNo: pendingSave.certificateNo,
+          name: pendingSave.name,
+          relation: pendingSave.relation,
+          age: pendingSave.age,
+          mobile: pendingSave.mobile,
+        }),
+      });
+
+      if (res.status === 401) {
+        setRecord(null);
+        setNominees({});
+        setPendingSave(null);
+        setLookupError("Session expired. Please verify your details again.");
+        refreshCaptcha();
         return;
       }
-      setRecord({ ...record, locked: true });
-      setConfirmOpen(false);
-      setUpdateBanner(
-        "Nominee details saved in local demo mode. No external insurer or railway system was modified."
-      );
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        record?: VerifiedCertificateRecord;
+        nominees?: NomineeMap;
+      };
+
+      if (!res.ok || !data.ok) {
+        setPendingSave(null);
+        setFeedback({
+          type: "error",
+          text: data.error || "Unable to save nominee details.",
+        });
+        return;
+      }
+
+      if (data.record && data.nominees) {
+        setRecord(data.record);
+        setNominees(data.nominees);
+      }
+      await loadAuthenticatedNominees();
+      const actionLabel = pendingSave.isEdit ? "updated" : "saved";
+      const memberLabel = pendingSave.memberName;
+      setPendingSave(null);
+      setFeedback({
+        type: "success",
+        text: `Nominee ${actionLabel} for ${memberLabel}.`,
+      });
+    } catch {
+      setPendingSave(null);
+      setFeedback({
+        type: "error",
+        text: "Network error while saving nominee details. Please try again.",
+      });
     } finally {
-      setSubmitting(false);
+      setSaving(false);
     }
   };
 
@@ -217,13 +305,12 @@ export function NomineeUpdateFlow({
           backgroundRepeat: "no-repeat",
         }}
       >
-        {/* SCREEN 1: Lookup */}
+        {/* SCREEN 1: Real Authenticated Lookup */}
         {!record && (
           <section
             className="w-full max-w-[1320px] mx-auto bg-white border border-[#d0d7de] rounded-[5px] shadow-[0_1px_4px_rgba(0,0,0,0.08)] overflow-hidden"
             aria-labelledby="nominee-lookup-title"
           >
-            {/* Royal Blue Section Header Bar */}
             <div className="min-h-[68px] py-3 px-5 bg-[#155bb5] flex items-center justify-center text-center">
               <h1
                 id="nominee-lookup-title"
@@ -233,44 +320,36 @@ export function NomineeUpdateFlow({
               </h1>
             </div>
 
-            {/* Bold Subheading */}
-            <div className="px-5 py-[13px] border-b border-[#e5e7eb] bg-white flex flex-wrap items-center justify-between gap-2">
+            <div className="px-5 py-[13px] border-b border-[#e5e7eb] bg-white">
               <h2 className="text-[15px] sm:text-[15.5px] font-bold text-[#111827]">
                 Enter below details to update Nominee Details
               </h2>
-              <span className="text-[11.5px] font-medium text-[#4b5563] bg-[#f3f4f6] border border-[#e5e7eb] rounded-[3px] px-2 py-0.5">
-                Private Demo Mode (Mock Adapter)
-              </span>
             </div>
 
-            {/* Lookup Form */}
             <form onSubmit={handleLookupSubmit} noValidate>
               <div className="px-4 sm:px-6 pt-[28px] pb-[30px]">
                 <div className="w-full max-w-[400px] mx-auto flex flex-col gap-[18px]">
-                  {lookupErrorBanner && (
+                  {lookupError && (
                     <div
                       role="alert"
                       className="rounded-[4px] border border-[#f5c2c7] bg-[#f8d7da] px-3.5 py-2.5 text-[13.5px] text-[#842029]"
                     >
-                      {lookupErrorBanner}
+                      {lookupError}
                     </div>
                   )}
 
-                  {/* Reference Field */}
                   <div>
-                    <label htmlFor="nominee-ref-input" className="sr-only">
+                    <label htmlFor="nominee-pnr-input" className="sr-only">
                       PNR or Certificate No. or Transaction Id.
                     </label>
                     <input
-                      id="nominee-ref-input"
-                      name="reference"
+                      id="nominee-pnr-input"
+                      name="pnr"
                       type="text"
-                      value={reference}
+                      value={pnr}
                       onChange={(e) => {
-                        setReference(e.target.value);
-                        if (lookupErrors.reference) {
-                          setLookupErrors((prev) => ({ ...prev, reference: "" }));
-                        }
+                        setPnr(e.target.value);
+                        if (lookupError) setLookupError(null);
                       }}
                       placeholder="PNR or Certificate No. or Transaction Id.*"
                       autoComplete="off"
@@ -278,14 +357,8 @@ export function NomineeUpdateFlow({
                       required
                       className="w-full h-[54px] px-4 rounded-[4px] border border-[#ced4da] bg-white text-[15px] text-[#111827] placeholder:text-[#5c636a] focus:outline-none focus:border-[#155bb5] focus:ring-1 focus:ring-[#155bb5]"
                     />
-                    {lookupErrors.reference && (
-                      <p className="mt-1 text-[12.5px] text-[#dc3545]">
-                        {lookupErrors.reference}
-                      </p>
-                    )}
                   </div>
 
-                  {/* Mobile Field */}
                   <div>
                     <label htmlFor="nominee-mobile-input" className="sr-only">
                       Enter Mobile number
@@ -299,29 +372,30 @@ export function NomineeUpdateFlow({
                       value={mobile}
                       onChange={(e) => {
                         setMobile(cleanDigits(e.target.value).slice(0, 10));
-                        if (lookupErrors.mobile) {
-                          setLookupErrors((prev) => ({ ...prev, mobile: "" }));
-                        }
+                        if (lookupError) setLookupError(null);
                       }}
                       placeholder="Enter Mobile number*"
                       autoComplete="off"
                       required
                       className="w-full h-[54px] px-4 rounded-[4px] border border-[#ced4da] bg-white text-[15px] text-[#111827] placeholder:text-[#5c636a] focus:outline-none focus:border-[#155bb5] focus:ring-1 focus:ring-[#155bb5]"
                     />
-                    {lookupErrors.mobile && (
-                      <p className="mt-1 text-[12.5px] text-[#dc3545]">
-                        {lookupErrors.mobile}
-                      </p>
-                    )}
                   </div>
 
-                  {/* Captcha Row: Blue Box + Yellow Refresh Button */}
+                  {/* Real Server Captcha Row: Blue Box + Yellow Refresh Button */}
                   <div className="flex items-stretch gap-2 h-[54px]">
-                    <div
-                      aria-label="Demo verification code"
-                      className="flex-1 h-[54px] bg-[#155bb5] rounded-[2px] flex items-center justify-start px-5 select-none tracking-[0.28em] text-[24px] font-bold text-white"
-                    >
-                      {captchaCode || "------"}
+                    <div className="flex-1 h-[54px] bg-[#155bb5] rounded-[2px] overflow-hidden flex items-center select-none">
+                      {captchaKey > 0 ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={`/api/captcha?t=${captchaKey}`}
+                          alt="Verification code"
+                          className="w-full h-full object-contain object-left"
+                        />
+                      ) : (
+                        <span className="px-4 text-xs text-white/80">
+                          Loading code...
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -334,7 +408,6 @@ export function NomineeUpdateFlow({
                     </button>
                   </div>
 
-                  {/* Captcha Input */}
                   <div>
                     <label htmlFor="nominee-captcha-input" className="sr-only">
                       Enter captcha
@@ -343,12 +416,10 @@ export function NomineeUpdateFlow({
                       id="nominee-captcha-input"
                       name="captcha"
                       type="text"
-                      value={captchaInput}
+                      value={captcha}
                       onChange={(e) => {
-                        setCaptchaInput(e.target.value);
-                        if (lookupErrors.captcha) {
-                          setLookupErrors((prev) => ({ ...prev, captcha: "" }));
-                        }
+                        setCaptcha(e.target.value);
+                        if (lookupError) setLookupError(null);
                       }}
                       placeholder="Enter captcha*"
                       autoComplete="off"
@@ -356,16 +427,10 @@ export function NomineeUpdateFlow({
                       required
                       className="w-full h-[54px] px-4 rounded-[4px] border border-[#ced4da] bg-white text-[15px] text-[#111827] placeholder:text-[#5c636a] focus:outline-none focus:border-[#155bb5] focus:ring-1 focus:ring-[#155bb5]"
                     />
-                    {lookupErrors.captcha && (
-                      <p className="mt-1 text-[12.5px] text-[#dc3545]">
-                        {lookupErrors.captcha}
-                      </p>
-                    )}
                   </div>
                 </div>
               </div>
 
-              {/* Footer Buttons: Slate Back (left), Muted/Active Blue Continue (right) */}
               <div className="border-t border-[#e5e7eb] bg-white px-5 sm:px-10 py-4 flex flex-col-reverse sm:flex-row items-center justify-between gap-3">
                 <Link
                   href="/policy"
@@ -382,27 +447,25 @@ export function NomineeUpdateFlow({
                       : "bg-[#6f93c9] hover:bg-[#5b82be]"
                   }`}
                 >
-                  {lookingUp ? "Checking..." : "Continue"}
+                  {lookingUp ? "Verifying..." : "Continue"}
                 </button>
               </div>
             </form>
 
-            {/* Independent Portal Disclosure */}
             <footer className="border-t border-[#e5e7eb] bg-white px-5 py-3 text-[12.5px] text-[#374151]">
-              Independently operated private itinerary portal by VARSHIT
-              JOURNEY. Not an official IRCTC, Indian Railways, or insurance
-              portal.
+              Independent demo — Independently operated private itinerary portal
+              by VARSHIT JOURNEY. Not an official IRCTC, Indian Railways, or
+              insurance portal.
             </footer>
           </section>
         )}
 
-        {/* SCREEN 2: Member & Nominee details */}
+        {/* SCREEN 2: Authenticated Member & Nominee Details (Real Record) */}
         {record && (
           <section
             className="w-full max-w-[1320px] mx-auto bg-white border border-[#d0d7de] rounded-[5px] shadow-[0_1px_4px_rgba(0,0,0,0.08)] overflow-hidden"
             aria-labelledby="nominee-members-title"
           >
-            {/* Royal Blue Section Header Bar with Logout Icon */}
             <div className="relative min-h-[68px] py-3 px-16 bg-[#155bb5] flex items-center justify-center text-center">
               <h1
                 id="nominee-members-title"
@@ -412,26 +475,45 @@ export function NomineeUpdateFlow({
               </h1>
               <button
                 type="button"
-                onClick={handleResetToLookup}
-                aria-label="Exit nominee lookup"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                aria-label="Sign out and return to lookup"
                 title="Sign out"
-                className="absolute right-4 sm:right-5 top-1/2 -translate-y-1/2 w-[40px] h-[40px] rounded-[4px] bg-[#dc3545] hover:bg-[#c82333] text-white flex items-center justify-center cursor-pointer transition-colors"
+                className="absolute right-4 sm:right-5 top-1/2 -translate-y-1/2 w-[40px] h-[40px] rounded-[4px] bg-[#dc3545] hover:bg-[#c82333] text-white flex items-center justify-center cursor-pointer transition-colors disabled:opacity-75"
               >
                 <LogOut className="w-5 h-5" strokeWidth={2.2} />
               </button>
             </div>
 
-            <div className="bg-white px-5 sm:px-8 pt-4 pb-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[14.5px] text-[#1f2937]">
-                  <span className="font-bold text-[#111827]">Reference:</span>{" "}
-                  {record.reference}
-                  {record.isMock && (
-                    <span className="ml-2 text-[11.5px] font-medium text-[#4b5563] bg-[#f3f4f6] border border-[#e5e7eb] rounded-[3px] px-2 py-0.5">
-                      Demo Mock Data
-                    </span>
-                  )}
+            <div className="bg-white px-5 sm:px-8 pt-5 pb-2">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 items-center text-[15.5px] sm:text-[16px]">
+                <div className="flex items-center md:justify-start gap-3">
+                  <span className="font-bold text-[#111827] whitespace-nowrap">
+                    PNR No.:
+                  </span>
+                  <span className="text-[#1f2937] font-normal whitespace-nowrap">
+                    {record.pnrNumber}
+                  </span>
                 </div>
+                <div className="flex items-center md:justify-center gap-3">
+                  <span className="font-bold text-[#111827] whitespace-nowrap">
+                    Travel Start Date:
+                  </span>
+                  <span className="text-[#1f2937] font-normal whitespace-nowrap">
+                    {record.travelStartDate}
+                  </span>
+                </div>
+                <div className="flex items-center md:justify-end gap-3">
+                  <span className="font-bold text-[#111827] whitespace-nowrap">
+                    Travel End Date:
+                  </span>
+                  <span className="text-[#1f2937] font-normal whitespace-nowrap">
+                    {record.travelEndDate}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-3 text-right">
                 <button
                   type="button"
                   onClick={() => setTermsOpen(true)}
@@ -441,110 +523,125 @@ export function NomineeUpdateFlow({
                 </button>
               </div>
 
-              {updateBanner && (
+              {feedback && (
                 <div
-                  role="status"
-                  className="mt-3 rounded-[4px] border border-[#badbcc] bg-[#d1e7dd] px-4 py-2.5 text-[14px] text-[#0f5132] flex items-center gap-2"
+                  role={feedback.type === "error" ? "alert" : "status"}
+                  className={`mt-3 rounded-[4px] border px-4 py-2.5 text-[14px] flex items-center justify-between gap-2 ${
+                    feedback.type === "success"
+                      ? "border-[#badbcc] bg-[#d1e7dd] text-[#0f5132]"
+                      : "border-[#f5c2c7] bg-[#f8d7da] text-[#842029]"
+                  }`}
                 >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{updateBanner}</span>
-                </div>
-              )}
-
-              {updateError && (
-                <div
-                  role="alert"
-                  className="mt-3 rounded-[4px] border border-[#f5c2c7] bg-[#f8d7da] px-4 py-2.5 text-[14px] text-[#842029]"
-                >
-                  {updateError}
+                  <div className="flex items-center gap-2">
+                    {feedback.type === "success" && (
+                      <CheckCircle2
+                        className="w-4 h-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{feedback.text}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFeedback(null)}
+                    aria-label="Dismiss message"
+                    className="p-0.5 cursor-pointer bg-transparent border-0 text-current opacity-80 hover:opacity-100"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
               )}
             </div>
 
-            {/* Member Rows */}
+            <div className="px-5 sm:px-6 pt-1 pb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[16px] font-bold text-[#111827]">
+                Member Details
+              </h2>
+              <span className="text-[12px] font-medium text-[#4b5563] bg-[#eef0f3] border border-[#d8dde4] rounded-[4px] px-2.5 py-0.5">
+                Independent Demo
+              </span>
+            </div>
+
             <div className="px-4 sm:px-6 pb-4">
               <div className="divide-y divide-[#eceff3] border-t border-b border-[#eceff3]">
-                {record.members.map((member) => (
-                  <div
-                    key={member.certificateNo}
-                    className="py-4 px-2 sm:px-3 bg-white"
-                  >
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 items-center text-[15px] text-[#1f2937]">
-                      <div className="md:col-span-1 font-medium text-[#111827]">
-                        {member.serial}
-                      </div>
-                      <div className="md:col-span-3">
-                        Name: {member.fullName} ({member.gender})
-                      </div>
-                      <div className="md:col-span-2">Age: {member.age}</div>
-                      <div className="md:col-span-4 break-all">
-                        Certificate No.: {member.certificateNo}
-                      </div>
-                      <div className="md:col-span-2 md:text-right">
-                        {record.locked ? (
-                          <span className="text-[13.5px] text-[#4b5563] font-medium">
-                            {member.nominee ? "Updated" : "Locked"}
-                          </span>
-                        ) : (
+                {record.members.map((member) => {
+                  const savedNominee = nominees[member.certificateNo];
+                  return (
+                    <div
+                      key={member.certificateNo}
+                      className="py-4 px-2 sm:px-3 bg-white"
+                    >
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 items-center text-[15px] text-[#1f2937]">
+                        <div className="md:col-span-1 font-medium text-[#111827]">
+                          {member.serial}
+                        </div>
+                        <div className="md:col-span-3">
+                          Name: {member.fullName}
+                        </div>
+                        <div className="md:col-span-4 break-all">
+                          Certificate No.: {member.certificateNo}
+                        </div>
+                        <div className="md:col-span-2">{member.status}</div>
+                        <div className="md:col-span-2 md:text-right">
                           <button
                             type="button"
                             onClick={() => openNomineeModal(member)}
-                            className="text-[14.5px] font-medium text-[#155bb5] hover:underline cursor-pointer bg-transparent border-0 p-0"
+                            className="text-[14.5px] font-medium text-[#155bb5] hover:underline cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap"
                           >
-                            {member.nominee ? "Edit Nominee" : "Add Nominee"}
+                            {savedNominee ? "Update Nominee" : "Add Nominee"}
                           </button>
-                        )}
+                        </div>
                       </div>
-                    </div>
 
-                    {member.nominee && (
-                      <div className="mt-2.5 md:ml-[8.333%] rounded-[4px] bg-[#f8fafc] border border-[#e2e8f0] px-3.5 py-2 text-[13.5px] text-[#334155] flex flex-wrap gap-x-6 gap-y-1">
-                        <span>
-                          <strong className="text-[#111827]">Nominee:</strong>{" "}
-                          {member.nominee.name}
-                        </span>
-                        <span>
-                          <strong className="text-[#111827]">Relation:</strong>{" "}
-                          {member.nominee.relation}
-                        </span>
-                        <span>
-                          <strong className="text-[#111827]">Age:</strong>{" "}
-                          {member.nominee.age}
-                        </span>
-                        <span>
-                          <strong className="text-[#111827]">Mobile:</strong>{" "}
-                          {member.nominee.mobile}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                      {savedNominee && (
+                        <div className="mt-2.5 md:ml-[8.333%] rounded-[4px] bg-[#f8fafc] border border-[#e2e8f0] px-3.5 py-2 text-[13.5px] text-[#334155] flex flex-wrap gap-x-6 gap-y-1">
+                          <span>
+                            <strong className="text-[#111827]">Nominee:</strong>{" "}
+                            {savedNominee.name}
+                          </span>
+                          <span>
+                            <strong className="text-[#111827]">Relation:</strong>{" "}
+                            {savedNominee.relation}
+                          </span>
+                          <span>
+                            <strong className="text-[#111827]">Age:</strong>{" "}
+                            {savedNominee.age}
+                          </span>
+                          <span>
+                            <strong className="text-[#111827]">Mobile:</strong>{" "}
+                            {savedNominee.mobile}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Footer Buttons: Back (left), Update Nominee (right) */}
             <div className="border-t border-[#e5e7eb] bg-white px-5 sm:px-10 py-4 flex flex-col-reverse sm:flex-row items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={handleResetToLookup}
-                className="w-full sm:w-[220px] h-[44px] rounded-[4px] bg-[#78828a] hover:bg-[#646e75] text-white text-[15px] font-medium cursor-pointer transition-colors"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className="w-full sm:w-[220px] h-[44px] rounded-[4px] bg-[#78828a] hover:bg-[#646e75] text-white text-[15px] font-medium cursor-pointer transition-colors disabled:opacity-75"
               >
                 Back
               </button>
-              <button
-                type="button"
-                disabled={!hasSavedNominee || record.locked}
-                onClick={() => setConfirmOpen(true)}
-                className="w-full sm:w-[220px] h-[44px] rounded-[4px] bg-[#155bb5] hover:bg-[#124da0] disabled:bg-[#8faad3] disabled:cursor-not-allowed text-white text-[15px] font-medium cursor-pointer transition-colors"
+              <Link
+                href="/policy"
+                className="w-full sm:w-[220px] h-[44px] rounded-[4px] bg-[#155bb5] hover:bg-[#124da0] text-white text-[15px] font-medium flex items-center justify-center transition-colors"
               >
-                Update Nominee
-              </button>
+                Policy Home
+              </Link>
             </div>
 
             <footer className="border-t border-[#e5e7eb] bg-white px-5 py-3 text-[12.5px] text-[#374151]">
-              Independently operated by VARSHIT JOURNEY — Private itinerary
-              portal only. Not affiliated with IRCTC, Indian Railways, or any
-              insurance company.
+              Independent demo — Independently operated by VARSHIT JOURNEY.
+              Private record portal only; not affiliated with IRCTC, Indian
+              Railways, or any insurance company. These manually entered
+              statuses are not externally verified insurance or railway
+              certificates.
             </footer>
           </section>
         )}
@@ -573,10 +670,12 @@ export function NomineeUpdateFlow({
               </button>
             </div>
 
-            <form onSubmit={handleSaveNominee} noValidate>
+            <form onSubmit={handleStageNominee} noValidate>
               <div className="p-5 space-y-4">
                 <h3 className="text-[15.5px] font-bold text-[#111827]">
-                  Enter Nominee Details
+                  {nominees[editingMember.certificateNo]
+                    ? "Update Nominee Details"
+                    : "Enter Nominee Details"}
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13.5px]">
@@ -598,7 +697,7 @@ export function NomineeUpdateFlow({
                     <input
                       type="text"
                       readOnly
-                      value={`${editingMember.fullName} (${editingMember.gender})`}
+                      value={editingMember.fullName}
                       className="w-full h-[42px] px-3 rounded-[4px] border border-[#d1d5db] bg-[#f3f4f6] text-[#374151]"
                     />
                   </div>
@@ -744,8 +843,8 @@ export function NomineeUpdateFlow({
         </div>
       )}
 
-      {/* SCREEN 4: Confirm Modal */}
-      {confirmOpen && (
+      {/* SCREEN 4: Confirm Nominee Save Modal */}
+      {pendingSave && (
         <div
           className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
           role="dialog"
@@ -759,7 +858,8 @@ export function NomineeUpdateFlow({
               </h2>
               <button
                 type="button"
-                onClick={() => setConfirmOpen(false)}
+                onClick={() => setPendingSave(null)}
+                disabled={saving}
                 aria-label="Close confirmation modal"
                 className="p-1 text-white/90 hover:text-white cursor-pointer"
               >
@@ -769,32 +869,30 @@ export function NomineeUpdateFlow({
 
             <div className="p-5 space-y-2.5 text-[14.5px] leading-relaxed text-[#1f2937]">
               <p>
-                Once nominee updated cannot be modified later, will you want to
-                proceed?
-              </p>
-              <p className="text-[12.5px] text-[#4b5563]">
-                Demo mode: this update is stored locally in the current browser
-                session only and is not transmitted to any insurer or railway
-                system.
+                Save nominee <strong>{pendingSave.name}</strong> (
+                {pendingSave.relation}, Age {pendingSave.age},{" "}
+                {pendingSave.mobile}) for{" "}
+                <strong>{pendingSave.memberName}</strong> (
+                {pendingSave.certificateNo})?
               </p>
             </div>
 
             <div className="border-t border-[#e5e7eb] px-5 py-3.5 flex items-center justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setConfirmOpen(false)}
-                disabled={submitting}
+                onClick={() => setPendingSave(null)}
+                disabled={saving}
                 className="h-[38px] px-5 rounded-[4px] bg-[#78828a] hover:bg-[#646e75] text-white text-[14.5px] font-medium cursor-pointer transition-colors disabled:opacity-75"
               >
                 Close
               </button>
               <button
                 type="button"
-                onClick={handleConfirmUpdate}
-                disabled={submitting}
+                onClick={handleConfirmPersist}
+                disabled={saving}
                 className="h-[38px] px-6 rounded-[4px] bg-[#155bb5] hover:bg-[#124da0] text-white text-[14.5px] font-medium cursor-pointer transition-colors disabled:opacity-75"
               >
-                {submitting ? "Updating..." : "Confirm"}
+                {saving ? "Saving..." : "Confirm"}
               </button>
             </div>
           </div>
@@ -825,15 +923,16 @@ export function NomineeUpdateFlow({
             </div>
             <div className="p-5 space-y-3 text-[14px] leading-relaxed text-[#1f2937]">
               <p>
-                <strong>Independent Private Service:</strong> VARSHIT JOURNEY is
-                an independently operated private itinerary portal. It is not
+                <strong>Independent Demo Service:</strong> VARSHIT JOURNEY is an
+                independently operated private demo itinerary portal. It is not
                 affiliated with IRCTC, Indian Railways, or any insurance
                 company.
               </p>
               <p>
-                <strong>Demo / Mock Adapter:</strong> Nominee updates on this
-                screen use a pluggable client-side mock adapter for workflow
-                preview only. No real policy or railway records are modified.
+                <strong>Private Server Persistence:</strong> Nominee records
+                entered here are stored privately on this portal server per
+                authorized PNR and certificate number. They do not modify any
+                external insurer or railway policy.
               </p>
             </div>
             <div className="border-t border-[#e5e7eb] px-5 py-3 flex justify-end">

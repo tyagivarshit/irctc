@@ -188,9 +188,10 @@ export function DetailsPanel({ record }: DetailsPanelProps) {
 
         {/* Independent Attribution Line */}
         <footer className="bg-white px-5 pt-0.5 pb-3 text-[13.5px] text-[#1f2937]">
-          Independently operated by VARSHIT JOURNEY — Private record portal
-          only. These manually entered statuses are not externally verified
-          insurance or railway certificates.
+          Independent demo — Independently operated by VARSHIT JOURNEY. Private
+          record portal only; not affiliated with IRCTC, Indian Railways, or any
+          insurance company. These manually entered statuses are not externally
+          verified insurance or railway certificates.
         </footer>
       </section>
 
@@ -218,10 +219,10 @@ export function DetailsPanel({ record }: DetailsPanelProps) {
             </div>
             <div className="p-5 space-y-3 text-[14px] leading-relaxed text-[#1f2937]">
               <p>
-                <strong>Independent Private Service:</strong> VARSHIT JOURNEY is
-                an independently operated private group itinerary portal. It is
-                not affiliated with, endorsed by, or connected to IRCTC, Indian
-                Railways, or any insurance company.
+                <strong>Independent Demo Service:</strong> VARSHIT JOURNEY is an
+                independently operated private demo group itinerary portal. It
+                is not affiliated with, endorsed by, or connected to IRCTC,
+                Indian Railways, or any insurance company.
               </p>
               <p>
                 <strong>Manually Maintained Records:</strong> Reference numbers,

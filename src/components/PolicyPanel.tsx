@@ -66,9 +66,9 @@ export function PolicyPanel() {
               Home
             </Link>
             <p className="text-[12px] text-[#4b5563] text-center">
-              Independently operated by VARSHIT JOURNEY — Private itinerary
-              portal only. Not affiliated with IRCTC, Indian Railways, or any
-              insurance company.
+              Independent demo — Independently operated by VARSHIT JOURNEY.
+              Private itinerary portal only. Not affiliated with IRCTC, Indian
+              Railways, or any insurance company.
             </p>
           </div>
         </section>

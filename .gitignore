@@ -11,5 +11,6 @@ pnpm-debug.log*
 .env
 .env.*
 .env*.local
+data/nominees.json
 *.tsbuildinfo
 next-env.d.ts
