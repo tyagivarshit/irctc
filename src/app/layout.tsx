@@ -6,6 +6,11 @@ export const metadata: Metadata = {
   title: "VARSHIT JOURNEY — Private Itinerary Portal",
   description:
     "Independently operated private itinerary portal by VARSHIT JOURNEY. Not affiliated with IRCTC, Indian Railways, or any insurance company.",
+  icons: {
+    icon: "/varshit-journey-logo.png",
+    shortcut: "/varshit-journey-logo.png",
+    apple: "/varshit-journey-logo.png",
+  },
 };
 
 export default function RootLayout({
