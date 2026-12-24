@@ -1,10 +1,19 @@
+"use client";
+
 import React from "react";
+import { usePathname } from "next/navigation";
 
 /**
  * Compact blue top header with original VARSHIT JOURNEY identity.
  * Independently operated private itinerary portal — zero third-party logos.
  */
 export function PortalHeader() {
+  const pathname = usePathname();
+
+  if (pathname?.startsWith("/policy")) {
+    return null;
+  }
+
   return (
     <header className="w-full h-[58px] bg-[#155bb5] text-white shrink-0">
       <div className="w-full max-w-[1320px] h-full mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
