@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, X } from "lucide-react";
 import type { VerifiedCertificateRecord } from "@/lib/server-records";
+import detailsBg from "@/app/details-bg.jpg";
 
 interface DetailsPanelProps {
   record: VerifiedCertificateRecord;
@@ -26,7 +27,15 @@ export function DetailsPanel({ record }: DetailsPanelProps) {
   };
 
   return (
-    <div className="w-full flex-1 bg-white px-3 sm:px-6 lg:px-10 pt-5 pb-6">
+    <div
+      className="w-full flex-1 px-3 sm:px-6 lg:px-10 pt-5 pb-6 bg-cover bg-center bg-no-repeat"
+      style={{
+        backgroundImage: `url(${detailsBg.src})`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundRepeat: "no-repeat",
+      }}
+    >
       <section
         className="w-full max-w-[1320px] mx-auto bg-white border border-[#d0d7de] rounded-[5px] shadow-[0_1px_4px_rgba(0,0,0,0.08)] overflow-hidden"
         aria-labelledby="details-panel-title"
