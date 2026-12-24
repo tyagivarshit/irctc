@@ -8,7 +8,6 @@ import type {
   VerifiedCertificateRecord,
 } from "@/lib/server-records";
 import detailsBg from "@/app/details-bg.jpg";
-import { YellowPortalHeader } from "@/components/YellowPortalHeader";
 import {
   NOMINEE_RELATIONS,
   cleanDigits,
@@ -293,9 +292,7 @@ export function NomineeUpdateFlow({
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col">
-      <YellowPortalHeader />
-
+    <div className="w-full flex-1 flex flex-col">
       <div
         className="w-full flex-1 px-3 sm:px-6 lg:px-10 py-6 bg-cover bg-center bg-no-repeat"
         style={{
@@ -451,12 +448,6 @@ export function NomineeUpdateFlow({
                 </button>
               </div>
             </form>
-
-            <footer className="border-t border-[#e5e7eb] bg-white px-5 py-3 text-[12.5px] text-[#374151]">
-              Independent demo — Independently operated private itinerary portal
-              by VARSHIT JOURNEY. Not an official IRCTC, Indian Railways, or
-              insurance portal.
-            </footer>
           </section>
         )}
 
@@ -557,9 +548,6 @@ export function NomineeUpdateFlow({
               <h2 className="text-[16px] font-bold text-[#111827]">
                 Member Details
               </h2>
-              <span className="text-[12px] font-medium text-[#4b5563] bg-[#eef0f3] border border-[#d8dde4] rounded-[4px] px-2.5 py-0.5">
-                Independent Demo
-              </span>
             </div>
 
             <div className="px-4 sm:px-6 pb-4">
@@ -636,13 +624,6 @@ export function NomineeUpdateFlow({
               </Link>
             </div>
 
-            <footer className="border-t border-[#e5e7eb] bg-white px-5 py-3 text-[12.5px] text-[#374151]">
-              Independent demo — Independently operated by VARSHIT JOURNEY.
-              Private record portal only; not affiliated with IRCTC, Indian
-              Railways, or any insurance company. These manually entered
-              statuses are not externally verified insurance or railway
-              certificates.
-            </footer>
           </section>
         )}
       </div>

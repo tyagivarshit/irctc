@@ -115,14 +115,14 @@ export function LookupPanel() {
             id="lookup-panel-title"
             className="text-[18px] sm:text-[21px] font-bold text-white tracking-[0.01em] leading-snug"
           >
-            View Certificates - Private Group Itinerary
+            View Certificates - Railways/ IRCTC PA Policy
           </h1>
         </div>
 
         {/* Bold Section Heading */}
         <div className="px-5 py-[13px] border-b border-[#e5e7eb] bg-white">
           <h2 className="text-[15px] sm:text-[15.5px] font-bold text-[#111827]">
-            Enter below details for VARSHIT JOURNEY Itinerary Certificates
+            Enter below details for Railways/ IRCTC Policy Certificates
           </h2>
         </div>
 
@@ -263,12 +263,6 @@ export function LookupPanel() {
             </div>
           </div>
         </form>
-
-        {/* Independent Service Disclosure Footer */}
-        <footer className="border-t border-[#f0f2f5] bg-white px-5 py-2.5 text-[12.5px] text-[#374151]">
-          Independently operated private itinerary portal by VARSHIT JOURNEY.
-          Not an official IRCTC, Indian Railways, or insurance portal.
-        </footer>
       </section>
     </div>
   );

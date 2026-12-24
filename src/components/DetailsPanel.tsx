@@ -186,13 +186,6 @@ export function DetailsPanel({ record }: DetailsPanelProps) {
           </button>
         </div>
 
-        {/* Independent Attribution Line */}
-        <footer className="bg-white px-5 pt-0.5 pb-3 text-[13.5px] text-[#1f2937]">
-          Independent demo — Independently operated by VARSHIT JOURNEY. Private
-          record portal only; not affiliated with IRCTC, Indian Railways, or any
-          insurance company. These manually entered statuses are not externally
-          verified insurance or railway certificates.
-        </footer>
       </section>
 
       {/* Terms and Conditions Modal */}
@@ -219,10 +212,10 @@ export function DetailsPanel({ record }: DetailsPanelProps) {
             </div>
             <div className="p-5 space-y-3 text-[14px] leading-relaxed text-[#1f2937]">
               <p>
-                <strong>Independent Demo Service:</strong> VARSHIT JOURNEY is an
-                independently operated private demo group itinerary portal. It
-                is not affiliated with, endorsed by, or connected to IRCTC,
-                Indian Railways, or any insurance company.
+                <strong></strong> UNITED INDIA INSURANCE COMPANY LIMITED
+LARGE CORPORATE CELL , NO. 98/A, DR. RADHAKRISHNAN SALAI.
+CHENNAI, TAMIL NADU CHENNAI - 600004 TAMIL NADU
+PH: (044) 28478641,(044) 28478640 E Mail Id : irctcpa@uiic.co.in
               </p>
               <p>
                 <strong>Manually Maintained Records:</strong> Reference numbers,

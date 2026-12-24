@@ -1,13 +1,10 @@
 import React from "react";
 import Link from "next/link";
 import detailsBg from "@/app/details-bg.jpg";
-import { YellowPortalHeader } from "@/components/YellowPortalHeader";
 
 export function PolicyPanel() {
   return (
-    <div className="min-h-screen w-full flex flex-col">
-      <YellowPortalHeader />
-
+    <div className="w-full flex-1 flex flex-col">
       {/* Full-Viewport Background Image Area */}
       <div
         className="w-full flex-1 flex flex-col justify-center px-3 sm:px-6 lg:px-10 py-6 sm:py-10 bg-cover bg-center bg-no-repeat"
@@ -36,8 +33,7 @@ export function PolicyPanel() {
           {/* Content Section */}
           <div className="bg-white px-5 sm:px-10 py-10 sm:py-14 flex flex-col items-center text-center">
             <h2 className="text-[17.5px] sm:text-[21px] font-semibold text-[#111827] leading-snug max-w-[780px]">
-              Click below to view your group travel certificate or manage your
-              itinerary
+              Click below links to view Railways/ IRCTC Policy Certificates and/or update Nominee Details
             </h2>
 
             <div className="mt-8 sm:mt-10 w-full flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8">
@@ -65,11 +61,6 @@ export function PolicyPanel() {
             >
               Home
             </Link>
-            <p className="text-[12px] text-[#4b5563] text-center">
-              Independent demo — Independently operated by VARSHIT JOURNEY.
-              Private itinerary portal only. Not affiliated with IRCTC, Indian
-              Railways, or any insurance company.
-            </p>
           </div>
         </section>
       </div>
