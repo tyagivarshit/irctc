@@ -38,7 +38,7 @@ export function PolicyPanel() {
 
             <div className="mt-8 sm:mt-10 w-full flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8">
               <Link
-                href="/"
+                href="/?view=certificate"
                 className="w-full sm:w-[240px] h-[50px] rounded-[5px] bg-[#155bb5] hover:bg-[#124da0] text-white text-[16px] font-semibold flex items-center justify-center transition-colors"
               >
                 View Certificate
